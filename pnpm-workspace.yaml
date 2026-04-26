@@ -1,0 +1,6 @@
+packages:
+  - 'frontend'
+ignoredBuiltDependencies:
+  - esbuild
+  - sharp
+  - unrs-resolver

@@ -1,0 +1,5 @@
+{
+  "name": "deer-flow-workspace",
+  "private": true,
+  "packageManager": "pnpm@10.26.2"
+}

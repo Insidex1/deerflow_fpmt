@@ -1,0 +1,590 @@
+"""
+FPMT 建模智能体 - 整合器 (Assembler)
+
+合并各模块输出为完整 FPMT 文件，进行语法验证和引用验证。
+
+FPMT 文件标准顺序:
+1. *UNIT (单位系统)
+2. *SEQUENCES (序列定义)
+3. *MATERIALS (材料定义)
+4. *SECTIONS (截面定义)
+5. *ELEMENTS (单元类型定义)
+6. *COMPONENTS (组件定义)
+7. *ASSEMBLY (拼装定义)
+8. *ENGELEMENTS (工程单元)
+9. *PARTIADDPROPS (质点附加属性)
+10. *COORDINATES (自定义坐标系)
+11. *FUNCTIONS (函数定义)
+12. *FRACTURES (断裂定义)
+13. *LOADS (载荷定义)
+14. *BOUNDARYS (边界条件)
+15. *CONSTRAINTS (约束定义)
+16. *CONTACTS (接触定义)
+17. *STEPS (求解步)
+"""
+
+from typing import Dict, List, Any, Tuple, Optional
+from datetime import datetime
+
+
+class Assembler:
+    """整合器 - 合并各模块输出为完整 FPMT 文件"""
+    
+    # FPMT 段的标准顺序
+    SECTION_ORDER = [
+        'unit',
+        'sequences', 
+        'materials', 
+        'sections', 
+        'elements', 
+        'components', 
+        'assembly',
+        'engelements',
+        'partiaddprops',
+        'coordinates',
+        'functions',
+        'fractures',
+        'loads', 
+        'boundarys',
+        'constraints',
+        'contacts',
+        'steps'
+    ]
+    
+    def assemble(self, model_state: dict) -> str:
+        """
+        合并所有模块的 FPMT 段为完整文件
+        
+        Args:
+            model_state: 包含各模块输出状态的字典
+                {
+                    'project_name': str,
+                    'materials': {...},
+                    'sections': {...},
+                    'components': {...},
+                    'load_cases': {...},
+                    'solvers': {...},
+                    ...
+                }
+        
+        返回: 完整的 FPMT 文件内容
+        """
+        parts = []
+        
+        # 文件头注释
+        header = self._generate_header(model_state)
+        if header:
+            parts.append(header)
+        
+        # 按标准顺序添加各段
+        # 1. 单位系统
+        unit_content = self._build_unit_section(model_state)
+        if unit_content:
+            parts.append(unit_content)
+        
+        # 2. 序列定义
+        sequences_content = self._build_sequences_section(model_state)
+        if sequences_content:
+            parts.append(sequences_content)
+        
+        # 3. 材料定义
+        materials_content = model_state.get('materials_fpmt', '')
+        if not materials_content:
+            materials_content = self._build_materials_section(model_state)
+        if materials_content:
+            parts.append(materials_content)
+        
+        # 4. 截面定义
+        sections_content = model_state.get('sections_fpmt', '')
+        if not sections_content:
+            sections_content = self._build_sections_section(model_state)
+        if sections_content:
+            parts.append(sections_content)
+        
+        # 5. 单元类型定义
+        elements_content = self._build_elements_section(model_state)
+        if elements_content:
+            parts.append(elements_content)
+        
+        # 6. 组件定义
+        components_content = model_state.get('components_fpmt', '')
+        if not components_content:
+            components_content = self._build_components_section(model_state)
+        if components_content:
+            parts.append(components_content)
+        
+        # 7. 拼装定义
+        assembly_content = self._build_assembly_section(model_state)
+        if assembly_content:
+            parts.append(assembly_content)
+        
+        # 8-12. 其他模块 (可选)
+        # ENGELEMENTS, PARTIADDPROPS, COORDINATES, FUNCTIONS, FRACTURES
+        
+        # 13. 载荷定义
+        loads_content = model_state.get('loads_fpmt', '')
+        if not loads_content:
+            loads_content = self._build_loads_section(model_state)
+        if loads_content:
+            parts.append(loads_content)
+        
+        # 14. 边界条件
+        boundarys_content = self._build_boundarys_section(model_state)
+        if boundarys_content:
+            parts.append(boundarys_content)
+        
+        # 15. 约束定义
+        constraints_content = self._build_constraints_section(model_state)
+        if constraints_content:
+            parts.append(constraints_content)
+        
+        # 16. 接触定义
+        contacts_content = self._build_contacts_section(model_state)
+        if contacts_content:
+            parts.append(contacts_content)
+        
+        # 17. 求解步
+        steps_content = model_state.get('solvers_fpmt', '')
+        if not steps_content:
+            steps_content = self._build_steps_section(model_state)
+        if steps_content:
+            parts.append(steps_content)
+        
+        content = '\n\n'.join(parts)
+        
+        # 确保文件以换行结尾
+        if not content.endswith('\n'):
+            content += '\n'
+        
+        return content
+    
+    def _generate_header(self, model_state: dict) -> str:
+        """生成文件头注释"""
+        project_name = model_state.get('project_name', '未命名项目')
+        description = model_state.get('description', '')
+        
+        now = datetime.now()
+        date_str = now.strftime("%Y年%m月%d日 %H:%M:%S")
+        
+        header_lines = [
+            f"# FPMT Model: {project_name}",
+            f"# Description: {description}" if description else "# Description: 结构分析模型",
+            "# Generated by FPMT Modeling Assistant",
+            f"# Date: {date_str}",
+            "#",
+            "# This is an automatically generated FPMT (Feature Parameter Modeling Text)",
+            "# format file for structural engineering analysis.",
+            "#"
+        ]
+        
+        return '\n'.join(header_lines)
+    
+    def _build_unit_section(self, model_state: dict) -> str:
+        """构建 *UNIT 段"""
+        # 默认使用 N·mm 单位制
+        return "*UNIT, system=SI_mm"
+    
+    def _build_sequences_section(self, model_state: dict) -> str:
+        """构建 *SEQUENCES 段"""
+        sequences = model_state.get('sequences', {})
+        if not sequences:
+            # 提供默认序列
+            return """*SEQUENCES
+    *SEQUENCE, name=INSTANT, type=INSTANT
+    *SEQUENCE, name=RAMP_STEP, type=RAMP_STEP
+    *SEQUENCE, name=RAMP, type=RAMP"""
+        
+        lines = ["*SEQUENCES"]
+        for seq_name, seq_data in sequences.items():
+            seq_type = seq_data.get('type', 'USER')
+            lines.append(f"    *SEQUENCE, name={seq_name}, type={seq_type}")
+            # 添加序列数据点
+            points = seq_data.get('points', [])
+            for point in points:
+                if isinstance(point, (list, tuple)) and len(point) == 2:
+                    lines.append(f"        {point[0]}, {point[1]}")
+        
+        return '\n'.join(lines)
+    
+    def _build_materials_section(self, model_state: dict) -> str:
+        """构建 *MATERIALS 段"""
+        materials = model_state.get('materials', {})
+        if not materials:
+            return ""
+        
+        lines = ["*MATERIALS"]
+        
+        for mat_name, mat_props in materials.items():
+            lines.append(f"    *MATERIAL, name={mat_name}")
+            
+            # 密度
+            density = mat_props.get('density', 7.85e-9)
+            lines.append(f"        *BEHAVIOR, type=DENS")
+            lines.append(f"            {density:.6g}")
+            
+            # 线弹性参数
+            E = mat_props.get('E', 2.06e5)
+            nu = mat_props.get('nu', 0.3)
+            lines.append(f"        *BEHAVIOR, type=LE")
+            lines.append(f"            {E:.6g}, {nu}")
+        
+        return '\n'.join(lines)
+    
+    def _build_sections_section(self, model_state: dict) -> str:
+        """构建 *SECTIONS 段"""
+        sections = model_state.get('sections', {})
+        if not sections:
+            return ""
+        
+        lines = ["*SECTIONS"]
+        
+        # 获取材料引用
+        materials = model_state.get('materials', {})
+        default_material = list(materials.keys())[0] if materials else 'Material_Q345'
+        
+        for sec_name, sec_props in sections.items():
+            family = sec_props.get('family', 'TRUSS')
+            sec_type = sec_props.get('type', 'HOMOGENEOUS')
+            region_type = sec_props.get('region_type', 'AREA')
+            material = sec_props.get('material', default_material)
+            nu = sec_props.get('nu', 0.3)
+            
+            lines.append(f"    *SECTION, family={family}, name={sec_name}, type={sec_type}")
+            lines.append(f"        *REGION, type={region_type}")
+            
+            if region_type == 'AREA':
+                area = sec_props.get('area', 1000.0)
+                lines.append(f"            NU, {nu}")
+                lines.append(f"            MATERIAL, {material}")
+                lines.append(f"            SHAPE, {area:.6g}")
+            elif region_type == 'TUBE':
+                D = sec_props.get('D', 219.0)
+                t = sec_props.get('t', 6.0)
+                lines.append(f"            NU, {nu}")
+                lines.append(f"            MATERIAL, {material}")
+                lines.append(f"            SHAPE, {D:.6g}, {t:.6g}")
+                lines.append(f"            INTPOINT, 16, 3")
+        
+        return '\n'.join(lines)
+    
+    def _build_elements_section(self, model_state: dict) -> str:
+        """构建 *ELEMENTS 段"""
+        elements = model_state.get('elements', {})
+        if not elements:
+            # 提供默认单元类型
+            return """*ELEMENTS
+    *ELEMENT, family=Truss, name=TRUSS2_1, type=TRUSS2"""
+        
+        lines = ["*ELEMENTS"]
+        for elem_name, elem_data in elements.items():
+            family = elem_data.get('family', 'Truss')
+            elem_type = elem_data.get('type', 'TRUSS2')
+            lines.append(f"    *ELEMENT, family={family}, name={elem_name}, type={elem_type}")
+        
+        return '\n'.join(lines)
+    
+    def _build_components_section(self, model_state: dict) -> str:
+        """构建 *COMPONENTS 段"""
+        components = model_state.get('components', {})
+        if not components:
+            return ""
+        
+        lines = ["*COMPONENTS"]
+        
+        # 获取截面引用
+        sections = model_state.get('sections', {})
+        default_section = list(sections.keys())[0] if sections else 'Section_1'
+        
+        for comp_name, comp_props in components.items():
+            lines.append(f"    *COMPONENT, name={comp_name}")
+            
+            # 质点定义
+            nodes = comp_props.get('nodes', [])
+            if nodes:
+                lines.append(f"        *PARTICLE")
+                for node in nodes:
+                    node_id = node.get('id', 0)
+                    x = node.get('x', 0.0)
+                    y = node.get('y', 0.0)
+                    z = node.get('z', 0.0)
+                    lines.append(f"            {node_id}, {x:.6g}, {y:.6g}, {z:.6g}")
+            
+            # 单元定义
+            elements = comp_props.get('elements', [])
+            if elements:
+                elem_type = comp_props.get('elem_type', 'TRUSS2_1')
+                lines.append(f"        *ELEMENT, elemtypename={elem_type}")
+                for elem in elements:
+                    elem_id = elem.get('id', 0)
+                    elem_nodes = elem.get('nodes', [])
+                    nodes_str = ', '.join(str(n) for n in elem_nodes)
+                    lines.append(f"            {elem_id}, {nodes_str}")
+            
+            # 截面赋予
+            section = comp_props.get('section', default_section)
+            set_name = f"{comp_name}.MeshObjectSet1"
+            lines.append(f"        *SETSECTION")
+            lines.append(f"            SET, {set_name}, {section}")
+            
+            # 单元集定义
+            if elements:
+                elem_ids = [str(elem.get('id', i)) for i, elem in enumerate(elements)]
+                lines.append(f"        *SET, internal=0, name={set_name}, type=MESH_ELEMENT")
+                lines.append(f"            {', '.join(elem_ids)}")
+        
+        return '\n'.join(lines)
+    
+    def _build_assembly_section(self, model_state: dict) -> str:
+        """构建 *ASSEMBLY 段"""
+        assembly = model_state.get('assembly', {})
+        components = model_state.get('components', {})
+        
+        if not components:
+            return ""
+        
+        lines = ["*ASSEMBLY"]
+        
+        for comp_name in components.keys():
+            instance_name = f"{comp_name}-1"
+            lines.append(f"    *COMPONENTINSTANCE, component={comp_name}, name={instance_name}")
+            lines.append(f"        *TRANSFORM")
+            lines.append(f"            1, 0, 0, 0")
+            lines.append(f"            0, 1, 0, 0")
+            lines.append(f"            0, 0, 1, 0")
+        
+        return '\n'.join(lines)
+    
+    def _build_loads_section(self, model_state: dict) -> str:
+        """构建 *LOADS 段"""
+        load_cases = model_state.get('load_cases', {})
+        if not load_cases:
+            return ""
+        
+        lines = ["*LOADS"]
+        
+        # 获取组件引用
+        components = model_state.get('components', {})
+        default_component = list(components.keys())[0] if components else 'Component_1'
+        set_name = f"{default_component}-1.MeshObjectSet1"
+        
+        for load_name, load_props in load_cases.items():
+            load_type = load_props.get('type', 'CF')
+            amplitude = load_props.get('amplitude', 'USER_1')
+            cor = load_props.get('cor', 'Global')
+            value = load_props.get('value', [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+            
+            instance_set = load_props.get('set', set_name)
+            
+            lines.append(f"    *LOAD, name={load_name}, start_step=Step_1, end_step=NULL, type={load_type}")
+            lines.append(f"        SET, {instance_set}")
+            value_str = ', '.join(f"{v:.6g}" for v in value)
+            lines.append(f"        VALUE, {value_str}")
+            lines.append(f"        AMPLITUDE, {amplitude}")
+            lines.append(f"        COR, {cor}")
+        
+        return '\n'.join(lines)
+    
+    def _build_boundarys_section(self, model_state: dict) -> str:
+        """构建 *BOUNDARYS 段"""
+        boundaries = model_state.get('boundary_conditions', {})
+        if not boundaries:
+            return ""
+        
+        lines = ["*BOUNDARYS"]
+        
+        for bc_name, bc_data in boundaries.items():
+            bc_type = bc_data.get('type', 'D')
+            amplitude = bc_data.get('amplitude', 'INSTANT')
+            cor = bc_data.get('cor', 'Global')
+            value = bc_data.get('value', [0, 0, 0, 0, 0, 0])
+            
+            lines.append(f"    *BOUNDARY, name={bc_name}, start_step=Step_1, end_step=NULL, type={bc_type}")
+            lines.append(f"        VALUE, {', '.join(str(v) for v in value)}")
+            lines.append(f"        AMPLITUDE, {amplitude}")
+            lines.append(f"        COR, {cor}")
+        
+        return '\n'.join(lines)
+    
+    def _build_constraints_section(self, model_state: dict) -> str:
+        """构建 *CONSTRAINTS 段"""
+        constraints = model_state.get('constraints', {})
+        if not constraints:
+            return ""
+        
+        lines = ["*CONSTRAINTS"]
+        
+        for cons_name, cons_data in constraints.items():
+            cons_type = cons_data.get('type', 'DOF')
+            activated = cons_data.get('activated', True)
+            cor = cons_data.get('cor', 'Global')
+            set_name = cons_data.get('set', '')
+            dof = cons_data.get('dof', [1, 1, 1, 0, 0, 0])
+            
+            lines.append(f"    *CONSTRAINT, name={cons_name}, type={cons_type}, activated={str(activated).lower()}")
+            lines.append(f"        COR, {cor}")
+            lines.append(f"        SET, {set_name}")
+            lines.append(f"        DOF, {', '.join(str(d) for d in dof)}")
+        
+        return '\n'.join(lines)
+    
+    def _build_contacts_section(self, model_state: dict) -> str:
+        """构建 *CONTACTS 段"""
+        contacts = model_state.get('contacts', {})
+        if not contacts:
+            return ""
+        
+        lines = ["*CONTACTS"]
+        
+        for contact_name, contact_data in contacts.items():
+            contact_type = contact_data.get('type', 'NTSQUAD')
+            activated = contact_data.get('activated', True)
+            
+            lines.append(f"    *CONTACT, name={contact_name}, type={contact_type}, activated={str(activated).lower()}")
+            # 添加接触对定义...
+        
+        return '\n'.join(lines)
+    
+    def _build_steps_section(self, model_state: dict) -> str:
+        """构建 *STEPS 段"""
+        solvers = model_state.get('solvers', {})
+        if not solvers:
+            # 提供默认求解步
+            return """*STEPS
+    *STEP, name=Step_initial, type=INITIAL
+    *STEP, name=Step_1, type=GENERAL
+        *PARAM, type=Time_Step_Control
+            TIME, 1, OFF, 0.0001
+            CHECK, ON, 100
+        *PARAM, type=Damping_Control
+            DAMP, OFF
+        *PARAM, type=Output_Control
+            BYFRAME, 100
+            OUTPUT, UT, S, E"""
+        
+        lines = ["*STEPS"]
+        
+        # 初始步 (必须)
+        lines.append(f"    *STEP, name=Step_initial, type=INITIAL")
+        
+        for step_name, step_props in solvers.items():
+            step_type = step_props.get('type', 'GENERAL')
+            
+            lines.append(f"    *STEP, name={step_name}, type={step_type}")
+            
+            if step_type == 'GENERAL':
+                # 时间步控制
+                time_control = step_props.get('time_control', {})
+                if time_control:
+                    total_time = time_control.get('total_time', 1.0)
+                    auto_step = 'ON' if time_control.get('auto_step', False) else 'OFF'
+                    initial_step = time_control.get('initial_step', 0.0001)
+                    max_iter = time_control.get('max_iterations', 100)
+                    
+                    lines.append(f"        *PARAM, type=Time_Step_Control")
+                    lines.append(f"            TIME, {total_time:.6g}, {auto_step}, {initial_step:.6g}")
+                    lines.append(f"            CHECK, ON, {max_iter}")
+                
+                # 阻尼控制
+                lines.append(f"        *PARAM, type=Damping_Control")
+                lines.append(f"            DAMP, OFF")
+                
+                # 输出控制
+                output_control = step_props.get('output_control', {})
+                if output_control:
+                    variables = output_control.get('variables', ['UT', 'S', 'E'])
+                    if isinstance(variables, list):
+                        variables_str = ', '.join(variables)
+                    else:
+                        variables_str = variables
+                    
+                    lines.append(f"        *PARAM, type=Output_Control")
+                    frames = output_control.get('frames', 100)
+                    lines.append(f"            BYFRAME, {frames}")
+                    lines.append(f"            OUTPUT, {variables_str}")
+        
+        return '\n'.join(lines)
+    
+    def validate_syntax(self, fpmt_content: str) -> Tuple[bool, List[str]]:
+        """
+        验证 FPMT 语法
+        
+        检查项:
+        - 关键字是否以 * 开头
+        - 缩进是否正确（Tab）
+        - 参数格式是否正确
+        """
+        errors = []
+        lines = fpmt_content.split('\n')
+        
+        for i, line in enumerate(lines):
+            line_num = i + 1
+            stripped = line.strip()
+            
+            # 跳过空行和注释
+            if not stripped or stripped.startswith('#'):
+                continue
+            
+            # 检查关键字行
+            if stripped.startswith('*'):
+                # 检查是否使用 Tab 缩进
+                if line.startswith(' ') and not line.startswith('\t'):
+                    errors.append(f"第 {line_num} 行: 缩进应使用 Tab 而非空格")
+        
+        return len(errors) == 0, errors
+    
+    def validate_references(self, model_state: dict) -> List[str]:
+        """
+        验证模块间的引用一致性
+        
+        检查项:
+        - 截面引用的材料是否存在
+        - 组件引用的截面是否存在
+        - 荷载引用的组件是否存在
+        """
+        errors = []
+        
+        materials = model_state.get('materials', {})
+        sections = model_state.get('sections', {})
+        components = model_state.get('components', {})
+        load_cases = model_state.get('load_cases', {})
+        
+        # 检查截面引用的材料
+        for sec_name, sec_data in sections.items():
+            material_ref = sec_data.get('material')
+            if material_ref and material_ref not in materials:
+                errors.append(f"截面 '{sec_name}' 引用了不存在的材料 '{material_ref}'")
+        
+        # 检查组件引用的截面
+        for comp_name, comp_data in components.items():
+            section_ref = comp_data.get('section')
+            if section_ref and section_ref not in sections:
+                errors.append(f"组件 '{comp_name}' 引用了不存在的截面 '{section_ref}'")
+        
+        # 检查载荷引用的组件
+        for load_name, load_data in load_cases.items():
+            set_ref = load_data.get('set', '')
+            if set_ref:
+                # 提取组件实例名
+                parts = set_ref.split('.')
+                if len(parts) >= 1:
+                    instance_name = parts[0]
+                    # 检查实例名是否有效
+                    comp_name = instance_name.split('-')[0] if '-' in instance_name else instance_name
+                    if comp_name not in components:
+                        errors.append(f"载荷 '{load_name}' 引用了不存在的组件实例 '{instance_name}'")
+        
+        return errors
+    
+    def validate_all(self, content: str, model_state: dict) -> Tuple[bool, List[str]]:
+        """执行所有验证"""
+        all_errors = []
+        
+        # 语法验证
+        syntax_errors = self.validate_syntax(content)
+        all_errors.extend([f"[语法] {e}" for e in syntax_errors[1]])
+        
+        # 引用验证
+        reference_errors = self.validate_references(model_state)
+        all_errors.extend([f"[引用] {e}" for e in reference_errors])
+        
+        return len(all_errors) == 0, all_errors

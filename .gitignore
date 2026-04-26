@@ -59,3 +59,21 @@ config.yaml.bak
 /frontend/playwright-report/
 .gstack/
 .worktrees
+
+# Dependencies - never commit these
+node_modules/
+frontend/node_modules/
+
+# Build output
+dist/
+build/
+*.exe
+
+# Lock files (optional - some teams commit these, but for personal fork we can skip)
+# pnpm-lock.yaml
+
+# Temporary files
+*.bak
+*.tmp
+*.lock
+backend/uv.lock
